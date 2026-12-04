@@ -101,7 +101,11 @@ jobs:
     # DP-235: the 344-case matrix completed 325 passes / 19 skips but was
     # canceled during teardown at 25 minutes in two consecutive runs.
     # Allow the full matrix and teardown; per-test deadlines/workers/retries stay.
-    timeout-minutes: 30
+    # DP-263: the suite grew to 357 cases. Main's "End-to-end tests" step reported
+    # 357 passed in 29.5 minutes and the job was canceled at 30:15 in both
+    # attempts of run 47327706041; the PR run before it passed at 29:49. 40
+    # minutes restores headroom without changing any test deadline or retry.
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v7
