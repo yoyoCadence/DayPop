@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
 import { RealtimeClient } from './realtimeDisabled';
 
-// DP-263: the Vite alias must swap the real realtime-js for the stub, and the
+// DP-264: the Vite alias must swap the real realtime-js for the stub, and the
 // stub must cover every call supabase-js makes on it.
 describe('Supabase Realtime stub', () => {
   const make = () => createClient('https://example.supabase.co', 'sb_publishable_test', {

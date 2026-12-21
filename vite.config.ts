@@ -125,7 +125,7 @@ export default defineConfig(({ mode, command }) => {
     base: './',
     plugins: [react(), contentSecurityPolicy(env.VITE_SUPABASE_URL), emitPetActions(petDigests)],
     resolve: {
-      // DP-263: DayPop never uses Supabase Realtime, but supabase-js builds a
+      // DP-264: DayPop never uses Supabase Realtime, but supabase-js builds a
       // RealtimeClient eagerly; the stub keeps realtime-js and phoenix out of
       // the bundle. See src/lib/realtimeDisabled.ts before subscribing to anything.
       alias: [{
@@ -150,7 +150,7 @@ export default defineConfig(({ mode, command }) => {
       globals: true,
       include: ['src/**/*.{test,spec}.{ts,tsx}'],
       setupFiles: ['./src/test/setup.ts'],
-      // DP-263: transform supabase-js through Vite so the realtime alias above
+      // DP-264: transform supabase-js through Vite so the realtime alias above
       // applies in tests exactly as in the app bundle.
       server: { deps: { inline: ['@supabase/supabase-js'] } },
     },

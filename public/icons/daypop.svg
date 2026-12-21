@@ -1,7 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="DayPop">
-  <rect width="512" height="512" rx="112" fill="#f4ce3f"/>
-  <rect x="72" y="96" width="368" height="344" rx="58" fill="#fffaf0" stroke="#171717" stroke-width="24"/>
-  <path d="M72 186h368M164 66v76M348 66v76" fill="none" stroke="#171717" stroke-width="24" stroke-linecap="round"/>
-  <circle cx="188" cy="286" r="42" fill="#ff6b66" stroke="#171717" stroke-width="18"/>
-  <path d="M274 254h104M274 318h80" fill="none" stroke="#171717" stroke-width="22" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="DayPop">
+  <!-- DayPop mark: the comic-ink calendar page, today popping out through its corner.
+       Its own rounded plate in PLATE_COLOR (scripts/generate-icons.mjs) so the generated
+       apple / maskable bleed matches it exactly. -->
+  <defs>
+    <clipPath id="plate"><rect width="1024" height="1024" rx="224"/></clipPath>
+    <clipPath id="pageClip"><rect x="240" y="352" width="464" height="448" rx="64"/></clipPath>
+  </defs>
+  <rect width="1024" height="1024" rx="224" fill="#f4ce3f"/>
+  <g clip-path="url(#plate)">
+  <g transform="translate(-4 -14)">
+  <g transform="rotate(-6 488 576)">
+    <rect x="288" y="400" width="464" height="448" rx="64" fill="#D99A0E"/>
+    <rect x="240" y="352" width="464" height="448" rx="64" fill="#FFFAF0"/>
+    <rect x="240" y="352" width="464" height="112" fill="#161412" clip-path="url(#pageClip)"/>
+    <rect x="240" y="352" width="464" height="448" rx="64" fill="none" stroke="#161412" stroke-width="32"/>
+    <rect x="320" y="296" width="48" height="112" rx="24" fill="#161412"/>
+    <rect x="448" y="296" width="48" height="112" rx="24" fill="#161412"/>
+    <g fill="#161412">
+      <rect x="316" y="528" width="72" height="72" rx="18"/><rect x="436" y="528" width="72" height="72" rx="18"/>
+      <rect x="316" y="648" width="72" height="72" rx="18"/><rect x="436" y="648" width="72" height="72" rx="18"/><rect x="556" y="648" width="72" height="72" rx="18"/>
+    </g>
+    <path d="M701.2 212.4 L725.8 268.0 L768.7 255.3 L773.0 299.8 L829.5 304.0 L798.0 351.0 L824.1 381.4 L794.0 407.8 L825.3 463.3 L762.2 455.0 L753.1 501.4 L711.0 480.0 L679.3 525.2 L654.2 476.0 L613.1 486.1 L607.0 444.2 L546.2 442.1 L582.0 393.0 L546.4 362.0 L586.0 336.2 L564.0 287.0 L617.8 289.0 L630.4 249.8 L669.0 264.0 Z" fill="#E4002B" stroke="#161412" stroke-width="30" stroke-linejoin="round"/>
+  </g>
+  </g>
+  </g>
 </svg>

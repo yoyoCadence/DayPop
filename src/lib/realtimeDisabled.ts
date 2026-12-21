@@ -1,5 +1,5 @@
 /**
- * Stand-in for `@supabase/realtime-js` — DP-263.
+ * Stand-in for `@supabase/realtime-js` — DP-264.
  *
  * DayPop never subscribes to Supabase Realtime: data syncs through PostgREST
  * reads and writes, and the reminder worker talks over `BroadcastChannel`.

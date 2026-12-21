@@ -1108,7 +1108,7 @@ DP-180 PR #174 已合併為 `12280a8`，擁有者指定先做 profile，未授�
 
 ## 7. 工程治理
 
-### 決策（DP-263，2026-11-15）— 不打包 Supabase Realtime
+### 決策（DP-264，2026-11-15）— 不打包 Supabase Realtime
 
 JS gzip 只剩約 4.7 KiB，下一個功能就會放不下。量 bundle 時發現 realtime-js 加 phoenix 約 18.7 KB gzip，但 DayPop 沒有任何 Realtime 訂閱：資料同步走 PostgREST，提醒 worker 用 `BroadcastChannel`。
 
