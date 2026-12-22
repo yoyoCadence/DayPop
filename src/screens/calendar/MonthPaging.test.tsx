@@ -228,3 +228,152 @@ describe('swipe direction in paged mode (DP-261)', () => {
     expect(label).toHaveBeenLastCalledWith('2026年 2月');
   });
 });
+
+describe('follow-the-finger turning in paged mode (DP-265)', () => {
+  // jsdom has no Web Animations: stand one in whose finish the test controls.
+  type FakeAnimation = { keyframes: Keyframe[]; finished: Promise<void>; cancel: ReturnType<typeof vi.fn>; finish(): void };
+  let animations: FakeAnimation[];
+  beforeEach(() => {
+    animations = [];
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(390);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(540);
+    Object.defineProperty(HTMLElement.prototype, 'animate', {
+      configurable: true, writable: true,
+      value(keyframes: Keyframe[]) {
+        let finish!: () => void;
+        const finished = new Promise<void>(resolve => { finish = resolve; });
+        const animation = { keyframes, finished, cancel: vi.fn(), finish };
+        animations.push(animation);
+        return animation;
+      },
+    });
+  });
+  afterEach(() => {
+    delete (HTMLElement.prototype as { animate?: unknown }).animate;
+    delete (window as { matchMedia?: unknown }).matchMedia;
+  });
+  const track = () => container.querySelector<HTMLElement>('.cal-month-track')!;
+  const peek = () => container.querySelector<HTMLElement>('.cal-month-peek');
+  const transforms = (animation: FakeAnimation) => animation.keyframes.map(frame => frame.transform);
+  async function finish(animation = animations[animations.length - 1]!) {
+    await act(async () => { animation.finish(); await animation.finished; });
+  }
+
+  it('moves the page with the finger, shows the next month beside it, and finishes the turn', async () => {
+    const scroll = mount();
+    pointer(scroll, 'pointerdown', 300, 300);
+    pointer(scroll, 'pointermove', 220, 302);
+    expect(track().style.transform).toBe('translate3d(-80px, 0, 0)');
+    // March waits to the right, drawn but out of reach of focus and readers.
+    expect(peek()!.style.transform).toBe('translate3d(390px, 0, 0)');
+    expect(peek()!.getAttribute('aria-hidden')).toBe('true');
+    expect(peek()!.hasAttribute('inert')).toBe(true);
+    expect(peek()!.querySelector('[data-date-key="2026-03-31"]')).not.toBeNull();
+    expect(peek()!.querySelectorAll('[tabindex="0"]')).toHaveLength(0);
+    expect(label).toHaveBeenLastCalledWith('2026年 2月');
+
+    pointer(scroll, 'pointerup', 200, 302);
+    expect(transforms(animations[0]!)).toEqual(['translate3d(-100px, 0, 0)', 'translate3d(-390px, 0, 0)']);
+    expect(label).toHaveBeenLastCalledWith('2026年 2月');
+    await finish();
+    expect(label).toHaveBeenLastCalledWith('2026年 3月');
+    expect(peek()).toBeNull();
+    expect(animations[0]!.cancel).toHaveBeenCalled();
+    expect(track().style.transform).toBe('');
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('springs back to the same month when the drag is too short', async () => {
+    const scroll = mount();
+    pointer(scroll, 'pointerdown', 300, 300);
+    pointer(scroll, 'pointermove', 330, 301);
+    expect(peek()!.querySelector('[data-date-key="2026-01-31"]')).not.toBeNull();
+    pointer(scroll, 'pointerup', 335, 301);
+    expect(transforms(animations[0]!)).toEqual(['translate3d(35px, 0, 0)', 'translate3d(0px, 0, 0)']);
+    await finish();
+    expect(label).toHaveBeenLastCalledWith('2026年 2月');
+    expect(peek()).toBeNull();
+    expect(animations[0]!.cancel).toHaveBeenCalled();
+  });
+
+  it('follows the finger up and down when paging vertically', async () => {
+    const scroll = mount({ swipe: 'vertical' });
+    pointer(scroll, 'pointerdown', 200, 420);
+    pointer(scroll, 'pointermove', 202, 340);
+    expect(track().style.transform).toBe('translate3d(0, -80px, 0)');
+    expect(peek()!.style.transform).toBe('translate3d(0, 540px, 0)');
+    pointer(scroll, 'pointerup', 202, 330);
+    await finish();
+    expect(label).toHaveBeenLastCalledWith('2026年 3月');
+  });
+
+  it('slides the header arrows the same way', async () => {
+    mount();
+    act(() => handle.current!.page(-1));
+    expect(peek()!.querySelector('[data-date-key="2026-01-31"]')).not.toBeNull();
+    expect(transforms(animations[0]!)).toEqual(['translate3d(0px, 0, 0)', 'translate3d(390px, 0, 0)']);
+    await finish();
+    expect(label).toHaveBeenLastCalledWith('2026年 1月');
+  });
+
+  it('finishes a turn still under way when the next one starts', () => {
+    const scroll = mount();
+    act(() => handle.current!.page(1));
+    pointer(scroll, 'pointerdown', 300, 300);
+    expect(label).toHaveBeenLastCalledWith('2026年 3月');
+    expect(peek()).toBeNull();
+    act(() => handle.current!.page(1));
+    act(() => handle.current!.page(1));
+    expect(label).toHaveBeenLastCalledWith('2026年 5月');
+  });
+
+  it('measures the header-arrow turn along the paging direction now in use', async () => {
+    mount({ swipe: 'vertical' });
+    // The direction changes without a month change (a setting, or the month
+    // no longer fitting): the arrows must place the next month sideways.
+    mount({ swipe: 'horizontal' });
+    act(() => handle.current!.page(1));
+    expect(peek()!.style.transform).toBe('translate3d(390px, 0, 0)');
+    expect(transforms(animations[0]!)).toEqual(['translate3d(0px, 0, 0)', 'translate3d(-390px, 0, 0)']);
+    await finish();
+    expect(label).toHaveBeenLastCalledWith('2026年 3月');
+  });
+
+  it('keeps a reverse turn asked for while the first one is still finishing', () => {
+    mount();
+    act(() => handle.current!.page(1));
+    act(() => handle.current!.page(-1));
+    expect(label).toHaveBeenLastCalledWith('2026年 2月');
+    expect(peek()).toBeNull();
+    // The first turn's held last frame is released, so the page sits where it should.
+    expect(animations[0]!.cancel).toHaveBeenCalled();
+    expect(track().style.transform).toBe('');
+  });
+
+  it('springs the page back when a second finger joins the drag', async () => {
+    const scroll = mount();
+    pointer(scroll, 'pointerdown', 300, 300);
+    pointer(scroll, 'pointermove', 220, 302);
+    pointer(scroll, 'pointerdown', 200, 400, false);
+    expect(transforms(animations[0]!)).toEqual(['translate3d(-80px, 0, 0)', 'translate3d(0px, 0, 0)']);
+    await finish();
+    expect(peek()).toBeNull();
+    expect(track().style.transform).toBe('');
+    pointer(scroll, 'pointerup', 150, 302);
+    expect(label).toHaveBeenLastCalledWith('2026年 2月');
+  });
+
+  it('just changes month without motion when 減少動態效果 is on', () => {
+    Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: (query: string) => ({ matches: query.includes('reduce') }) });
+    const scroll = mount();
+    pointer(scroll, 'pointerdown', 300, 300);
+    pointer(scroll, 'pointermove', 220, 302);
+    expect(track().style.transform).toBe('');
+    expect(peek()).toBeNull();
+    pointer(scroll, 'pointerup', 200, 302);
+    expect(label).toHaveBeenLastCalledWith('2026年 3月');
+    act(() => handle.current!.page(1));
+    expect(label).toHaveBeenLastCalledWith('2026年 4月');
+    expect(animations).toHaveLength(0);
+  });
+});

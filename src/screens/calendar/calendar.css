@@ -219,6 +219,12 @@
 /* DP-261: vertical paging takes the up/down drag itself. Only set while the
  * whole month fits (MonthView falls back to sideways when it has to scroll). */
 .cal-month-paged[data-swipe='vertical'] { touch-action: pinch-zoom; }
+/* DP-265: the page follows the finger; the neighbouring month waits beside it
+ * (or above / below) and comes in as the turn finishes. */
+.cal-month-track { position: relative; }
+.cal-month-peek { position: absolute; left: 0; right: 0; top: 0; }
+.cal-month-paged[data-sliding] { overflow: hidden; }
+.cal-month-paged[data-sliding] .cal-month-track { will-change: transform; }
 
 .cal-month-mode-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .cal-month-mode-choice span + span { font-size: 12px; font-weight: 500; }
