@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { monitorBrowser, tabButton } from './support';
-import { checkMonthPaging, chooseMonthMode, seedMonthPaging, swipeMonth, swipeMonthUp } from './fixtures/monthPaging';
+import { checkMonthPaging, chooseMonthMode, dragMonth, seedMonthPaging, swipeMonth, swipeMonthUp } from './fixtures/monthPaging';
 
 // At the fixed instant, this device is Nov 14 while the calendar is Nov 15.
 test.use({ timezoneId: 'America/New_York' });
@@ -124,6 +124,50 @@ test('單月翻頁可改成上下滑動換月；整月放不下時改回左右�
   await expect(paged).toHaveAttribute('data-swipe', 'horizontal');
   await swipeMonth(page, native);
   await expect(page.locator('h1.cal-period')).toHaveText('2027年 1月');
+  expect(await page.evaluate(() => localStorage.getItem('daypop.user-data'))).toBe(before);
+  clean();
+});
+
+test('單月翻頁跟著手指移動，放開才翻；拖太短彈回，減少動態效果直接換月（DP-265）', async ({ page }, info) => {
+  const clean = monitorBrowser(page); await seedMonthPaging(page); await chooseMonthMode(page, '單月翻頁');
+  const before = await page.evaluate(() => localStorage.getItem('daypop.user-data'));
+  const native = info.project.name === 'mobile-chrome';
+  const period = page.locator('h1.cal-period');
+  const peek = page.locator('.cal-month-peek');
+  const shift = () => page.locator('.cal-month-track').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m41);
+  const width = (await page.locator('.cal-month-paged').boundingBox())!.width;
+  await expect(period).toHaveText('2026年 11月');
+
+  // Mid-drag: November follows the finger and December is drawn beside it.
+  let release = await dragMonth(page, native, 0.4);
+  await expect(peek).toBeVisible();
+  await expect(peek.locator('[data-date-key="2026-12-31"]')).toHaveCount(1);
+  expect(await peek.getAttribute('aria-hidden')).toBe('true');
+  expect(await shift()).toBeLessThan(-width * 0.3);
+  await expect(period, 'Nothing turns until the finger lifts').toHaveText('2026年 11月');
+  await page.screenshot({ path: info.outputPath('mid-drag.png') });
+  await release();
+  await expect(period).toHaveText('2026年 12月');
+  await expect(peek).toHaveCount(0);
+  expect(await shift()).toBe(0);
+
+  // Too short a drag springs back to the same month.
+  release = await dragMonth(page, native, 0.08);
+  await expect(peek).toBeVisible();
+  await release();
+  await expect(peek).toHaveCount(0);
+  await expect(period).toHaveText('2026年 12月');
+  expect(await shift()).toBe(0);
+
+  // 減少動態效果: the page stays put under the finger and the month just changes.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  release = await dragMonth(page, native, 0.4);
+  await expect(peek).toHaveCount(0);
+  expect(await shift()).toBe(0);
+  await release();
+  await expect(period).toHaveText('2027年 1月');
+
+  await expect(page.locator('.cal-day-sheet')).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem('daypop.user-data'))).toBe(before);
   clean();
 });

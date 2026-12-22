@@ -127,3 +127,30 @@ export async function swipeMonth(page: Page, native: boolean) {
     await scroll.dispatchEvent('pointerup', { ...props, clientX: x - 120 });
   }
 }
+
+/**
+ * Drags the paged month sideways by `fraction` of its width and keeps the
+ * finger down (DP-265); call the result to lift it.
+ */
+export async function dragMonth(page: Page, native: boolean, fraction: number) {
+  const scroll = page.locator('.cal-month-paged');
+  const box = (await scroll.boundingBox())!;
+  const x = box.x + box.width * .8, y = box.y + Math.min(160, box.height / 2);
+  const to = x - box.width * fraction;
+  if (native) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
+    for (let step = 1; step <= 6; step++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (to - x) * step / 6, y, id: 1 }] });
+      await page.waitForTimeout(16);
+    }
+    return async () => {
+      try { await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); } finally { await cdp.detach(); }
+    };
+  }
+  const props = { pointerId: 1, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y };
+  await scroll.dispatchEvent('pointerdown', props);
+  await scroll.dispatchEvent('pointermove', { ...props, clientX: (x + to) / 2 });
+  await scroll.dispatchEvent('pointermove', { ...props, clientX: to });
+  return () => scroll.dispatchEvent('pointerup', { ...props, clientX: to });
+}

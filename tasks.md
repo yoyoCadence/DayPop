@@ -523,6 +523,8 @@ RLS 基線：私人 MVP 的 user data table 只開放 `authenticated`，`USING` 
 
 ## Done
 
+- [x] **DP-265 — 單月翻頁跟著手指移動（2026-12-22）：** 擁有者回報單月翻頁沒有過渡動畫，看過預覽後選「跟手翻頁」。拖曳時整頁跟著手指、相鄰月份畫在旁邊，放開時超過 50px 翻過去、不夠彈回；頁首箭頭也滑動；減少動態效果時直接換月。新增 6 項單元測試（換回舊版時 5 項失敗）與 1 項 e2e（原生觸控拖到一半檢查相鄰月份與位移、彈回、reduce）；lint、typecheck、1,906 單元＋41 Node 通過；月曆翻頁 e2e 10 項與月曆相關 e2e 54 passed／8 skipped。JS gzip 225,882／245,760。0.5.3 尚未部署，公告第三條改為「…月曆跟著手指左右或上下翻頁」，320×568／390×844 仍完整可見。
+
 - [x] **DP-264 — 不打包 Supabase Realtime，騰出 JS 預算（2026-11-15）：** （原本暫用 DP-263，與 #263 的 CI 時限撞號，合併前改為 DP-264。）0.5.3 後 JS gzip 只剩約 4.7 KiB。bundle 歸因顯示 realtime-js＋phoenix 約 18.7 KB gzip 而 App 從不訂閱 Realtime；以 Vite alias 換成只實作 supabase-js 會呼叫的六個介面的空殼。最緊的建置 241,024 → 224,964 gzip、812,141 → 756,662 raw，上限不變。新增 3 項測試（拿掉 alias 時 2 項失敗）；lint、typecheck、1,900 單元＋41 Node 通過；正式設定的 production build 開登入視窗與讀 auth settings 正常、無 WebSocket、console 0。原本打算等 0.5.3 部署後才合併；#262 的新圖示已改變 0.5.3 會上線的內容，0.5.3 本來就要對最終 main 重驗，所以改為先合併、隨 0.5.3 一起重驗。
 
 - [x] **DP-263 — Chromium e2e job 執行預算 30→40 分鐘（2026-12-04）：** 合併 #262（新 DayPop 圖示）後，main 的 CI run 47327706041 兩次嘗試的 「Playwright / mobile and desktop」都在 30:15 被取消，但 log 顯示「End-to-end tests」步驟已「357 passed (29.5m)」：測試全部通過，是 job 收尾超過上限。同一份程式的 PR run 以 29:49 通過；近期 main 的同一 job 依序是 22:56、24:23、28:13，矩陣隨功能增加持續變長，與圖示無關。只把 `ci.yml` 這個 job 的 `timeout-minutes` 改為 40（沿 DP-235 的做法），不改任何測試的 deadline、workers 或 retries。沒有 runtime、migration、版號或公告變更。

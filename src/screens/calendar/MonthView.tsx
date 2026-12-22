@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type RefObject,
 } from 'react';
 import {
@@ -32,7 +33,7 @@ import type { OccurrenceWindow, ResolvedEventOccurrence } from '../../domain/rec
 import { stickerFontSize } from '../../domain/stickerGlyphs';
 import type { Calendar, CalendarEvent, CalendarGridMode, Sticker } from '../../domain/types';
 import { isDateKey } from '../../domain/validation';
-import { smoothScrollBehavior } from '../../shell/motion';
+import { prefersReducedMotion, smoothScrollBehavior } from '../../shell/motion';
 import { cellChipBudget } from './monthCellLayout';
 import type { MonthNavigation, MonthSwipe } from './monthNavigation';
 import {
@@ -457,22 +458,9 @@ function ContinuousMonthView({
   );
 }
 
-/** A discrete month owns its geometry; scrolling inside it never changes month. */
-function PagedMonthView({ ref, swipe = 'horizontal', weekStartsOn, displayTimezone, calendarGridMode, resolveOccurrences, stickers, calendars,
-  selectedDate, todayKey, initialDateKey = todayKey, flashToday, onSelectDate, onPeriodLabelChange }: MonthViewProps) {
-  const [month, setMonth] = useState(() => monthOf(fromDateKey(initialDateKey)));
-  const [rowHeight, setRowHeight] = useState(INITIAL_ROW_HEIGHT);
-  const rowHeightRef = useRef(INITIAL_ROW_HEIGHT);
-  const [focusKey, setFocusKey] = useState<string | null>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const pendingFocus = useRef<string | null>(null);
-  const pendingToday = useRef<string | null>(null);
-  // `across`: the finger has moved more against the paging axis than along it.
-  const gesture = useRef<{ id: number; x: number; y: number; across: boolean } | null>(null);
-  // Whether the whole month fits without scrolling. A vertical swipe can only
-  // turn the page when there is nothing to scroll (DP-261).
-  const [fits, setFits] = useState(true);
-  const suppressClickUntil = useRef(0);
+/** The cells of one month page, shared by the shown month and the one peeking in. */
+function useMonthWeeks(month: Date, { weekStartsOn, calendarGridMode, resolveOccurrences, displayTimezone, stickers }:
+  Pick<MonthViewProps, 'weekStartsOn' | 'calendarGridMode' | 'resolveOccurrences' | 'displayTimezone' | 'stickers'>) {
   const dates = useMemo(() => buildMonthGrid(month, weekStartsOn, calendarGridMode), [month, weekStartsOn, calendarGridMode]);
   const rowCount = dates.length / 7;
   const firstKey = toDateKey(clampMonthDate(dates[0]!));
@@ -483,6 +471,53 @@ function PagedMonthView({ ref, swipe = 'horizontal', weekStartsOn, displayTimezo
   const weeks = useMemo(() => Array.from({ length: rowCount }, (_, week) =>
     dates.slice(week * 7, week * 7 + 7).map(date => makeMonthCell(date, eventsByDate, stickersByDate))),
   [dates, rowCount, eventsByDate, stickersByDate]);
+  return { dates, rowCount, firstKey, lastKey, weeks };
+}
+
+// DP-265: the page follows the finger, then finishes the turn or springs back.
+const SLIDE_EASING = 'cubic-bezier(0.22, 0.8, 0.24, 1)';
+const translate = (axis: MonthSwipe, offset: number) => axis === 'vertical' ? `translate3d(0, ${offset}px, 0)` : `translate3d(${offset}px, 0, 0)`;
+const noop = () => {};
+
+/** The neighbouring month while a turn is under way: drawn, never focusable. */
+function PeekMonth({ month, height, style, ...props }: Pick<MonthViewProps, 'weekStartsOn' | 'calendarGridMode' | 'resolveOccurrences' | 'displayTimezone' | 'stickers' | 'calendars' | 'todayKey' | 'selectedDate'> & {
+  month: Date; height: number; style: CSSProperties }) {
+  const { weeks, rowCount } = useMonthWeeks(month, props);
+  return (
+    <div className="cal-month-peek" aria-hidden="true" inert style={style}>
+      <MonthRows weeks={weeks} rowHeight={Math.max(MIN_ROW_HEIGHT, Math.floor(height / rowCount))} todayKey={props.todayKey}
+        selectedDate={props.selectedDate} calendars={props.calendars} flashToday={false} onSelectDate={noop} setFocusKey={noop}
+        activeKey="" outsideOf={toDateKey(month).slice(0, 7)} />
+    </div>
+  );
+}
+
+/** A discrete month owns its geometry; scrolling inside it never changes month. */
+function PagedMonthView({ ref, swipe = 'horizontal', weekStartsOn, displayTimezone, calendarGridMode, resolveOccurrences, stickers, calendars,
+  selectedDate, todayKey, initialDateKey = todayKey, flashToday, onSelectDate, onPeriodLabelChange }: MonthViewProps) {
+  const [month, setMonth] = useState(() => monthOf(fromDateKey(initialDateKey)));
+  const [rowHeight, setRowHeight] = useState(INITIAL_ROW_HEIGHT);
+  const rowHeightRef = useRef(INITIAL_ROW_HEIGHT);
+  const [focusKey, setFocusKey] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const pendingFocus = useRef<string | null>(null);
+  const pendingToday = useRef<string | null>(null);
+  // `across`: the finger has moved more against the paging axis than along it.
+  // `dragging`: the page is following the finger (DP-265), with `dir` peeking in.
+  const gesture = useRef<{ id: number; x: number; y: number; across: boolean; motion: boolean; dragging: boolean; dir: 1 | -1 | 0; offset: number } | null>(null);
+  // Whether the whole month fits without scrolling. A vertical swipe can only
+  // turn the page when there is nothing to scroll (DP-261).
+  const [fits, setFits] = useState(true);
+  const suppressClickUntil = useRef(0);
+  // The neighbouring month drawn next to this one while a turn is under way.
+  // Geometry is read when the turn starts, in the event handler, not while rendering.
+  const [peek, setPeek] = useState<{ dir: 1 | -1; top: number; size: number; height: number } | null>(null);
+  const slide = useRef<{ animation: Animation; done(): void } | null>(null);
+  const holding = useRef<Animation | null>(null);
+  const pendingPage = useRef<1 | -1 | null>(null);
+  const monthRef = useRef(month);
+  const { dates, rowCount, firstKey, lastKey, weeks } = useMonthWeeks(month, { weekStartsOn, calendarGridMode, resolveOccurrences, displayTimezone, stickers });
 
   const showMonth = useCallback((date: Date, keyboardKey?: string) => {
     const next = monthOf(clampMonthDate(date));
@@ -498,15 +533,71 @@ function PagedMonthView({ ref, swipe = 'horizontal', weekStartsOn, displayTimezo
     if (changing) setMonth(next);
   }, [month]);
 
+  // A month too tall for the screen scrolls up and down inside the page, so
+  // there a vertical swipe would fight the scroll: turn pages sideways instead.
+  const axis: MonthSwipe = swipe === 'vertical' && fits ? 'vertical' : 'horizontal';
+  const extent = () => (axis === 'vertical' ? scrollRef.current?.clientHeight : scrollRef.current?.clientWidth) ?? 0;
+  // Turning with motion needs an engine that animates and someone who wants it;
+  // otherwise (減少動態效果, or no Web Animations) the month just changes.
+  const canSlide = () => typeof trackRef.current?.animate === 'function' && extent() > 0 && !prefersReducedMotion();
+  const openPeek = (dir: 1 | -1) => setPeek({ dir, top: scrollRef.current?.scrollTop ?? 0, size: extent(), height: scrollRef.current?.clientHeight ?? 0 });
+
+  /** Ends a turn still under way at once, as if its animation had finished. */
+  const settle = () => {
+    const running = slide.current;
+    if (!running) return;
+    slide.current = null;
+    running.done();
+  };
+
+  /** Animates the page from `from` to the next month, or back to where it was. */
+  const slideTo = (dir: 1 | -1, from: number, complete: boolean) => {
+    const track = trackRef.current!;
+    const size = extent();
+    const target = addMonths(monthRef.current, dir);
+    const duration = complete ? Math.max(140, Math.round(260 * (1 - Math.min(1, Math.abs(from) / size)))) : 180;
+    const animation = track.animate([{ transform: translate(axis, from) }, { transform: translate(axis, complete ? -dir * size : 0) }],
+      { duration, easing: complete ? SLIDE_EASING : 'ease-out', fill: 'forwards' });
+    track.style.transform = '';
+    const done = () => {
+      if (complete) {
+        // The finished frame holds until the new month renders in its place.
+        holding.current = animation;
+        monthRef.current = target;
+        showMonth(target);
+      } else {
+        animation.cancel();
+      }
+      setPeek(null);
+    };
+    slide.current = { animation, done };
+    animation.finished.then(() => { if (slide.current?.animation === animation) settle(); }, noop);
+  };
+
   useImperativeHandle(ref, () => ({
-    page: direction => showMonth(addMonths(month, direction)),
+    page: direction => {
+      const sliding = slide.current !== null;
+      settle();
+      if (sliding || !canSlide()) { showMonth(addMonths(monthRef.current, direction)); return; }
+      pendingPage.current = direction;
+      openPeek(direction);
+    },
     getVisibleDate: () => toDateKey(addDays(month, 3)),
     scrollToToday: () => {
+      settle();
       pendingToday.current = todayKey;
       setFocusKey(null);
       setMonth(monthOf(fromDateKey(todayKey)));
     },
-  }), [month, showMonth, todayKey]);
+  }), [month, showMonth, todayKey]); // eslint-disable-line react-hooks/exhaustive-deps -- settle/canSlide read refs only
+
+  // A header arrow turns the page once the neighbouring month is drawn.
+  useLayoutEffect(() => {
+    const dir = pendingPage.current;
+    if (!peek || dir === null) return;
+    pendingPage.current = null;
+    slideTo(dir, 0, true);
+  }, [peek]); // eslint-disable-line react-hooks/exhaustive-deps -- slideTo reads refs and the current month
 
   useLayoutEffect(() => {
     const element = scrollRef.current;
@@ -525,6 +616,10 @@ function PagedMonthView({ ref, swipe = 'horizontal', weekStartsOn, displayTimezo
   }, [rowCount]);
 
   useLayoutEffect(() => {
+    // The turn's last frame gives way to the month it showed, before paint.
+    holding.current?.cancel();
+    holding.current = null;
+    monthRef.current = month;
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
     onPeriodLabelChange(`${month.getFullYear()}年 ${month.getMonth() + 1}月`);
   }, [month, onPeriodLabelChange]);
@@ -550,12 +645,11 @@ function PagedMonthView({ ref, swipe = 'horizontal', weekStartsOn, displayTimezo
     }
   });
 
-  // A month too tall for the screen scrolls up and down inside the page, so
-  // there a vertical swipe would fight the scroll: turn pages sideways instead.
-  const axis: MonthSwipe = swipe === 'vertical' && fits ? 'vertical' : 'horizontal';
   const inMonth = (key: string) => key.slice(0, 7) === toDateKey(month).slice(0, 7);
   const activeKey = focusKey && focusKey >= firstKey && focusKey <= lastKey ? focusKey
     : inMonth(selectedDate) ? selectedDate : inMonth(todayKey) ? todayKey : toDateKey(month);
+  const along = (event: { clientX: number; clientY: number }, start: { x: number; y: number }) => axis === 'vertical' ? event.clientY - start.y : event.clientX - start.x;
+  const acrossOf = (event: { clientX: number; clientY: number }, start: { x: number; y: number }) => Math.abs(axis === 'vertical' ? event.clientX - start.x : event.clientY - start.y);
 
   return (
     <div className="cal-view-pane">
@@ -565,46 +659,73 @@ function PagedMonthView({ ref, swipe = 'horizontal', weekStartsOn, displayTimezo
           return <div key={day} style={{ color: day === 0 || day === 6 ? 'var(--accent-text)' : 'var(--muted)' }}>{WEEKDAY_LABELS[day]}</div>;
         })}
       </div>
-      <div className="cal-month-scroll cal-month-paged" ref={scrollRef} data-swipe={axis}
+      <div className="cal-month-scroll cal-month-paged" ref={scrollRef} data-swipe={axis} data-sliding={peek ? 'true' : undefined}
         onKeyDown={event => {
           const from = (event.target as HTMLElement).dataset.dateKey;
           if (!from || event.altKey || event.ctrlKey || event.metaKey) return;
           const next = dateAfterKey(from, event.key, weekStartsOn);
           if (next === null) return;
           event.preventDefault();
+          settle();
           if (isDateKey(next)) showMonth(fromDateKey(next), next);
         }}
         onPointerDown={event => {
           suppressClickUntil.current = 0;
+          if (event.pointerType === 'touch' && event.isPrimary) settle();
           gesture.current = event.pointerType === 'touch' && event.isPrimary
-            ? { id: event.pointerId, x: event.clientX, y: event.clientY, across: false } : null;
+            ? { id: event.pointerId, x: event.clientX, y: event.clientY, across: false, motion: canSlide(), dragging: false, dir: 0, offset: 0 } : null;
         }}
         onPointerMove={event => {
           const start = gesture.current;
           if (!start || start.id !== event.pointerId) return;
-          const along = Math.abs(axis === 'vertical' ? event.clientY - start.y : event.clientX - start.x);
-          const across = Math.abs(axis === 'vertical' ? event.clientX - start.x : event.clientY - start.y);
-          if (across > 12 && across > along) start.across = true;
+          const offset = along(event, start);
+          const across = acrossOf(event, start);
+          if (!start.dragging && across > 12 && across > Math.abs(offset)) start.across = true;
+          if (start.across || !start.motion) return;
+          if (!start.dragging && Math.abs(offset) > 12 && Math.abs(offset) > across * 1.2) start.dragging = true;
+          if (!start.dragging) return;
+          // Up or left brings in the next month; down or right the previous one.
+          const dir = offset < 0 ? 1 : -1;
+          if (dir !== start.dir) { start.dir = dir; openPeek(dir); }
+          start.offset = offset;
+          trackRef.current!.style.transform = translate(axis, offset);
         }}
-        onPointerCancel={() => { gesture.current = null; }}
+        onPointerCancel={() => {
+          const start = gesture.current;
+          gesture.current = null;
+          if (start?.dragging && start.dir !== 0) slideTo(start.dir, start.offset, false);
+        }}
         onPointerUp={event => {
           const start = gesture.current;
           gesture.current = null;
           if (!start || start.id !== event.pointerId || start.across) return;
-          // Up or left reveals the next month; down or right the previous one.
-          const along = axis === 'vertical' ? event.clientY - start.y : event.clientX - start.x;
-          const across = Math.abs(axis === 'vertical' ? event.clientX - start.x : event.clientY - start.y);
-          if (Math.abs(along) <= 12 || Math.abs(along) <= across * 1.2) return;
-          suppressClickUntil.current = performance.now() + 500;
-          if (Math.abs(along) >= 50) showMonth(addMonths(month, along < 0 ? 1 : -1));
+          const offset = along(event, start);
+          const across = acrossOf(event, start);
+          const turned = Math.abs(offset) > 12 && Math.abs(offset) > across * 1.2;
+          if (turned) suppressClickUntil.current = performance.now() + 500;
+          const dir = offset < 0 ? 1 : -1;
+          const complete = turned && Math.abs(offset) >= 50;
+          if (start.dragging && start.dir !== 0) {
+            // A turn towards the month that is not the one drawn just jumps there.
+            if (complete && dir !== start.dir) { trackRef.current!.style.transform = ''; setPeek(null); showMonth(addMonths(month, dir)); return; }
+            slideTo(start.dir, offset, complete);
+            return;
+          }
+          if (complete) showMonth(addMonths(month, dir));
         }}
         onClickCapture={event => {
           if (event.detail !== 0 && performance.now() < suppressClickUntil.current) {
             event.preventDefault(); event.stopPropagation(); suppressClickUntil.current = 0;
           }
         }}>
-        <MonthRows weeks={weeks} rowHeight={rowHeight} todayKey={todayKey} selectedDate={selectedDate}
-          calendars={calendars} flashToday={flashToday} onSelectDate={onSelectDate} setFocusKey={setFocusKey} activeKey={activeKey} outsideOf={toDateKey(month).slice(0, 7)} />
+        <div className="cal-month-track" ref={trackRef}>
+          <MonthRows weeks={weeks} rowHeight={rowHeight} todayKey={todayKey} selectedDate={selectedDate}
+            calendars={calendars} flashToday={flashToday} onSelectDate={onSelectDate} setFocusKey={setFocusKey} activeKey={activeKey} outsideOf={toDateKey(month).slice(0, 7)} />
+          {peek && <PeekMonth month={addMonths(month, peek.dir)} height={peek.height}
+            weekStartsOn={weekStartsOn} calendarGridMode={calendarGridMode} resolveOccurrences={resolveOccurrences} displayTimezone={displayTimezone}
+            stickers={stickers} calendars={calendars} todayKey={todayKey} selectedDate={selectedDate}
+            style={{ top: axis === 'vertical' ? 0 : peek.top, transform: translate(axis, peek.dir * peek.size) }} />}
+        </div>
       </div>
     </div>
   );
