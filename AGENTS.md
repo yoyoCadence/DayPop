@@ -26,6 +26,8 @@ This file is the shared collaboration contract for Codex, Claude Code, and human
 
 ## 0.1 Current Technical State
 
+- **0.5.3「四款新夥伴來了」已部署（DP-262，2026-12-22）：** 擁有者 12-22 依交接 prompt 以 CLI 套用第 24 份 migration `20261115130000_add_daypop_pet_directions.sql`（linked `aquhcaduovkxyfhzywgc`；dry-run 只列這一份；`db push` 成功；再 dry-run 為 `Remote database is up to date`；套用前比對備份還原函式只多四個新代號），之後從 main `710cca8` dispatch Deploy staging [51071898931](https://github.com/yoyoCadence/DayPop/actions/runs/51071898931)，Quality gate 四項、Build、Publish 全部成功，**0.5.3 公告自此不可回寫**。線上 `version.json` 為 0.5.3 五條公告。線上遊客驗收（Chromium 手機模擬、實際 Asia/Taipei、console 0）：已裝 0.5.2 的設定檔升級後顯示 0.5.3 公告、service worker 換新、資料保留；設定九款；新四款存檔、84px、動畫 5–7 影格、重載保留、reduce 用 PNG；原五款正常；遊客備份還原；離線重載；貼圖 11 類 240 個與新增行程欄位同 0.5.2 基準；開啟時 `#boot` 不透明且移除時公告已開；跟手翻頁拖曳中相鄰月份出現、放開翻頁。**登入帳號的選角保存、重登與帳號備份還原未驗**（本環境無 QA 帳號），交給擁有者或持 QA 帳號的 agent。
+
 - **之後的等待也用載入畫面（DP-266，2026-12-22）：** App 的 `loading` 狀態改畫 `src/shell/LoadingCover.tsx`，與 `#boot` 同 markup／樣式但沒有 id；主要用在 supabase-js 超過 8 秒才確認登入、帳號重掛後的再次載入，不再閃純文字「載入中…」。**不要給它 `id="boot"`**：啟動流程與 e2e 的 `bootDismissed()` 只認原本那一個。見 ADR §5。
 
 - **單月翻頁跟著手指移動（DP-265，2026-12-22）：** 擁有者在動畫預覽中選「跟手翻頁」。拖曳時直接改 `.cal-month-track` 的 transform，相鄰月份由 `PeekMonth` 畫在旁邊（`aria-hidden`＋`inert`），放開時沿用 50px 門檻翻過去或彈回；頁首箭頭也會滑動，鍵盤與「今天」仍立即跳轉。**減少動態效果或沒有 `Element.animate`（jsdom）時直接換月**，所以既有單元測試照舊同步；動畫路徑的單元測試自行替身 `animate`。e2e 的 `dragMonth()` 可拖到一半不放手。會隨 0.5.3 上線（公告第三條已改寫）。見 ADR §6。
