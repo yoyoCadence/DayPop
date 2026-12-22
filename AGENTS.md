@@ -26,6 +26,8 @@ This file is the shared collaboration contract for Codex, Claude Code, and human
 
 ## 0.1 Current Technical State
 
+- **之後的等待也用載入畫面（DP-266，2026-12-22）：** App 的 `loading` 狀態改畫 `src/shell/LoadingCover.tsx`，與 `#boot` 同 markup／樣式但沒有 id；主要用在 supabase-js 超過 8 秒才確認登入、帳號重掛後的再次載入，不再閃純文字「載入中…」。**不要給它 `id="boot"`**：啟動流程與 e2e 的 `bootDismissed()` 只認原本那一個。見 ADR §5。
+
 - **單月翻頁跟著手指移動（DP-265，2026-12-22）：** 擁有者在動畫預覽中選「跟手翻頁」。拖曳時直接改 `.cal-month-track` 的 transform，相鄰月份由 `PeekMonth` 畫在旁邊（`aria-hidden`＋`inert`），放開時沿用 50px 門檻翻過去或彈回；頁首箭頭也會滑動，鍵盤與「今天」仍立即跳轉。**減少動態效果或沒有 `Element.animate`（jsdom）時直接換月**，所以既有單元測試照舊同步；動畫路徑的單元測試自行替身 `animate`。e2e 的 `dragMonth()` 可拖到一半不放手。會隨 0.5.3 上線（公告第三條已改寫）。見 ADR §6。
 
 - **不打包 Supabase Realtime（DP-264，2026-11-15）：** `vite.config.ts` 把 `@supabase/realtime-js` alias 到 `src/lib/realtimeDisabled.ts`，最緊的建置 JS gzip 241,024 → 224,964（上限 245,760 不變）。DayPop 沒有 Realtime 訂閱；**要用 `client.channel()` 前先移除 alias 並重新量測預算**，空殼的 `channel()` 會直接丟錯。vitest 以 `server.deps.inline` 讓 supabase-js 套用同一個 alias。見 ADR §7 與 `docs/performance-budget.md`。
