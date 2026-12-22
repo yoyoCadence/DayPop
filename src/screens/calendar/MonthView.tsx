@@ -591,7 +591,9 @@ function PagedMonthView({ ref, swipe = 'horizontal', weekStartsOn, displayTimezo
       monthRef.current = monthOf(fromDateKey(todayKey));
       setMonth(monthRef.current);
     },
-  }), [month, showMonth, todayKey]); // eslint-disable-line react-hooks/exhaustive-deps -- settle/canSlide read refs only
+  // `axis` too: the arrows measure the page along the current paging direction,
+  // which flips to sideways when the month stops fitting (rotation, resize).
+  }), [month, showMonth, todayKey, axis]); // eslint-disable-line react-hooks/exhaustive-deps -- settle/canSlide read refs only
 
   // A header arrow turns the page once the neighbouring month is drawn.
   useLayoutEffect(() => {

@@ -327,6 +327,18 @@ describe('follow-the-finger turning in paged mode (DP-265)', () => {
     expect(label).toHaveBeenLastCalledWith('2026年 5月');
   });
 
+  it('measures the header-arrow turn along the paging direction now in use', async () => {
+    mount({ swipe: 'vertical' });
+    // The direction changes without a month change (a setting, or the month
+    // no longer fitting): the arrows must place the next month sideways.
+    mount({ swipe: 'horizontal' });
+    act(() => handle.current!.page(1));
+    expect(peek()!.style.transform).toBe('translate3d(390px, 0, 0)');
+    expect(transforms(animations[0]!)).toEqual(['translate3d(0px, 0, 0)', 'translate3d(-390px, 0, 0)']);
+    await finish();
+    expect(label).toHaveBeenLastCalledWith('2026年 3月');
+  });
+
   it('keeps a reverse turn asked for while the first one is still finishing', () => {
     mount();
     act(() => handle.current!.page(1));
