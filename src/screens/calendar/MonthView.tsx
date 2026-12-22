@@ -521,7 +521,9 @@ function PagedMonthView({ ref, swipe = 'horizontal', weekStartsOn, displayTimezo
 
   const showMonth = useCallback((date: Date, keyboardKey?: string) => {
     const next = monthOf(clampMonthDate(date));
-    const changing = next.getTime() !== month.getTime();
+    // The latest month asked for, which can be ahead of this render while a
+    // turn is being finished: a reverse request right after must still count.
+    const changing = next.getTime() !== monthRef.current.getTime();
     const active = document.activeElement as HTMLElement | null;
     const from = active && scrollRef.current?.contains(active) ? active.dataset.dateKey : undefined;
     const fromDate = from ? fromDateKey(from) : null;
@@ -530,8 +532,8 @@ function PagedMonthView({ ref, swipe = 'horizontal', weekStartsOn, displayTimezo
       : null);
     if (key) { pendingFocus.current = key; setFocusKey(key); }
     else if (changing) setFocusKey(null);
-    if (changing) setMonth(next);
-  }, [month]);
+    if (changing) { monthRef.current = next; setMonth(next); }
+  }, []);
 
   // A month too tall for the screen scrolls up and down inside the page, so
   // there a vertical swipe would fight the scroll: turn pages sideways instead.
@@ -563,7 +565,6 @@ function PagedMonthView({ ref, swipe = 'horizontal', weekStartsOn, displayTimezo
       if (complete) {
         // The finished frame holds until the new month renders in its place.
         holding.current = animation;
-        monthRef.current = target;
         showMonth(target);
       } else {
         animation.cancel();
@@ -587,7 +588,8 @@ function PagedMonthView({ ref, swipe = 'horizontal', weekStartsOn, displayTimezo
       settle();
       pendingToday.current = todayKey;
       setFocusKey(null);
-      setMonth(monthOf(fromDateKey(todayKey)));
+      monthRef.current = monthOf(fromDateKey(todayKey));
+      setMonth(monthRef.current);
     },
   }), [month, showMonth, todayKey]); // eslint-disable-line react-hooks/exhaustive-deps -- settle/canSlide read refs only
 
@@ -616,9 +618,15 @@ function PagedMonthView({ ref, swipe = 'horizontal', weekStartsOn, displayTimezo
   }, [rowCount]);
 
   useLayoutEffect(() => {
-    // The turn's last frame gives way to the month it showed, before paint.
-    holding.current?.cancel();
+    // The turn's last frame gives way to the page now drawn, before paint. Not
+    // keyed on the month: a turn undone at once (next, then back) ends on the
+    // same month.
+    if (peek || !holding.current) return;
+    holding.current.cancel();
     holding.current = null;
+  }, [peek, month]);
+
+  useLayoutEffect(() => {
     monthRef.current = month;
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
     onPeriodLabelChange(`${month.getFullYear()}年 ${month.getMonth() + 1}月`);
@@ -671,6 +679,9 @@ function PagedMonthView({ ref, swipe = 'horizontal', weekStartsOn, displayTimezo
         }}
         onPointerDown={event => {
           suppressClickUntil.current = 0;
+          // A second finger ends the drag: spring the page back before letting go of it.
+          const active = gesture.current;
+          if (active?.dragging && active.dir !== 0) slideTo(active.dir, active.offset, false);
           if (event.pointerType === 'touch' && event.isPrimary) settle();
           gesture.current = event.pointerType === 'touch' && event.isPrimary
             ? { id: event.pointerId, x: event.clientX, y: event.clientY, across: false, motion: canSlide(), dragging: false, dir: 0, offset: 0 } : null;

@@ -327,6 +327,30 @@ describe('follow-the-finger turning in paged mode (DP-265)', () => {
     expect(label).toHaveBeenLastCalledWith('2026年 5月');
   });
 
+  it('keeps a reverse turn asked for while the first one is still finishing', () => {
+    mount();
+    act(() => handle.current!.page(1));
+    act(() => handle.current!.page(-1));
+    expect(label).toHaveBeenLastCalledWith('2026年 2月');
+    expect(peek()).toBeNull();
+    // The first turn's held last frame is released, so the page sits where it should.
+    expect(animations[0]!.cancel).toHaveBeenCalled();
+    expect(track().style.transform).toBe('');
+  });
+
+  it('springs the page back when a second finger joins the drag', async () => {
+    const scroll = mount();
+    pointer(scroll, 'pointerdown', 300, 300);
+    pointer(scroll, 'pointermove', 220, 302);
+    pointer(scroll, 'pointerdown', 200, 400, false);
+    expect(transforms(animations[0]!)).toEqual(['translate3d(-80px, 0, 0)', 'translate3d(0px, 0, 0)']);
+    await finish();
+    expect(peek()).toBeNull();
+    expect(track().style.transform).toBe('');
+    pointer(scroll, 'pointerup', 150, 302);
+    expect(label).toHaveBeenLastCalledWith('2026年 2月');
+  });
+
   it('just changes month without motion when 減少動態效果 is on', () => {
     Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: (query: string) => ({ matches: query.includes('reduce') }) });
     const scroll = mount();
