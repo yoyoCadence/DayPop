@@ -253,8 +253,8 @@ describe('start-up screen (DP-258)', () => {
     document.body.append(boot);
     let release!: () => void;
     const pending = new Promise<void>((resolve) => { release = resolve; });
-    // An account-style repository: no synchronous load, so the App starts on
-    // "載入中…" until the first load resolves, as a signed-in start does.
+    // An account-style repository: no synchronous load, so the App waits on
+    // its loading cover until the first load resolves, as a signed-in start does.
     const local = new LocalDayPopRepository();
     const repository = Object.assign(Object.create(local) as LocalDayPopRepository, {
       loadSync: undefined,
@@ -274,11 +274,16 @@ describe('start-up screen (DP-258)', () => {
         </AppUpdateProvider>,
       );
     });
-    expect(container.textContent).toContain('載入中');
+    // Under the start-up screen, the App's own wait already looks like it
+    // (DP-266): the hopping mark, never a bare 載入中 page.
+    const cover = () => container.querySelector('[role="status"][aria-label="日蹦載入中"]');
+    expect(cover()).not.toBeNull();
+    expect(cover()!.querySelector('img.dp-boot-icon')).not.toBeNull();
+    expect(container.textContent).not.toContain('載入中…');
     expect(boot.dataset.done).toBeUndefined();
 
     await act(async () => { release(); await pending; });
-    expect(container.textContent).not.toContain('載入中');
+    expect(cover()).toBeNull();
     expect(boot.dataset.done).toBe('true');
   });
 });

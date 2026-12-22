@@ -20,7 +20,8 @@ secrets.json
 credentials.json
 
 # ── Node.js ───────────────────────────────
-node_modules/
+# No trailing slash: a symlinked node_modules (as in a git worktree) is a file, not a directory.
+node_modules
 npm-debug.log*
 yarn-error.log*
 .pnpm-debug.log*

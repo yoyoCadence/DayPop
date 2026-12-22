@@ -21,6 +21,7 @@ import { RetainedSharingDraftDialog } from './screens/RetainedSharingDraftDialog
 import { AppShell } from './shell/AppShell';
 import { BOOT_RELEASE_WAIT_MS, dismissBoot, dismissBootAfter } from './shell/boot';
 import { ErrorBoundary } from './shell/ErrorBoundary';
+import { LoadingCover } from './shell/LoadingCover';
 import { RemoteDataWarningBanner } from './shell/RemoteDataWarningBanner';
 import { StorageWarningBanner } from './shell/StorageWarningBanner';
 import { useModalLayerOpen } from './shell/useModalFocus';
@@ -51,7 +52,7 @@ export default function App() {
   const reminders = useReminders();
 
   const { state, refresh,personalData,confirmation,retainedSharingDrafts,discardSharingDraft } = useDayPopDataState();
-  // The start-up screen stays over "載入中…" and fades once there is a real
+  // The start-up screen stays over the loading cover and fades once there is a real
   // screen: the calendar with any release notice already open beneath it, or
   // the recovery / retry screen — DP-258. The notice depends on the first
   // version check, which can land after the data, so a ready calendar waits
@@ -101,16 +102,18 @@ export default function App() {
     );
   }
 
+  // A wait that starts after the start-up screen is gone shows its look again
+  // instead of a bare 載入中 page (DP-266).
+  if (state.status === 'loading') return <LoadingCover />;
+
   if (state.status !== 'ready') {
     return (
       <AppShell tab="cal" onTabChange={() => {}} banner={banner} hideTabBar>
         <div className="dp-screen-body">
-          <p className="dp-note">{state.status === 'failed' ? state.message : '載入中…'}</p>
-          {state.status === 'failed' ? (
-            <button className="button secondary" type="button" onClick={refresh}>
-              重試載入
-            </button>
-          ) : null}
+          <p className="dp-note">{state.message}</p>
+          <button className="button secondary" type="button" onClick={refresh}>
+            重試載入
+          </button>
         </div>
       </AppShell>
     );
